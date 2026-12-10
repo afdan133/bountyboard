@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BountyBoard — phone-first bounty decision tracker</title>
+<meta name="description" content="Compare bounty opportunities by reward, paid places, submissions, deadline, effort, and risk flags. Works offline by opening this file.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="wrap">
+    <p class="eyebrow">Phone-first · offline · no wallet connection</p>
+    <h1>BountyBoard</h1>
+    <p class="lede">A decision tracker for Solana builders who evaluate bounties and
+      airdrops from a phone. Compare reward, paid places, submissions, deadline,
+      effort, and risk flags — then get a plain go / no-go checklist before you
+      spend hours on the wrong listing.</p>
+    <p class="sample-note"><strong>Sample data dated 10 Dec 2026.</strong>
+      The listings below are a dated snapshot for demonstrating the scoring.
+      Always re-check the live listing before acting; numbers move.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section aria-labelledby="summary-heading" class="panel">
+    <h2 id="summary-heading">At a glance</h2>
+    <div id="summary" class="summary-grid" aria-live="polite"></div>
+    <p class="hint">Score = reward 25 + paid places 20 + competition 25 +
+      effort 15 + deadline runway 15, minus risk-flag penalties.
+      Unknown inputs score neutrally and are flagged “verify” in the checklist.
+      A score is a filter, not a promise of payment.</p>
+  </section>
+
+  <section aria-labelledby="controls-heading" class="panel">
+    <h2 id="controls-heading">Find an opportunity</h2>
+    <div class="controls">
+      <label class="field grow">
+        <span>Search title or sponsor</span>
+        <input id="search" type="search" placeholder="e.g. Build Station" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Verdict</span>
+        <select id="verdict-filter">
+          <option value="ALL">All verdicts</option>
+          <option value="GO">GO</option>
+          <option value="MAYBE">MAYBE</option>
+          <option value="NO-GO">NO-GO</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Sort by</span>
+        <select id="sort">
+          <option value="score">Score (high first)</option>
+          <option value="deadline">Deadline (soonest first)</option>
+          <option value="reward">Reward (high first)</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <section aria-labelledby="board-heading">
+    <h2 id="board-heading" class="board-title">Opportunity board</h2>
+    <div id="board" class="board"></div>
+    <p id="empty-state" class="panel empty" hidden>
+      Nothing matches that filter. Clear the search or pick “All verdicts”.
+    </p>
+  </section>
+
+  <section aria-labelledby="add-heading" class="panel">
+    <h2 id="add-heading">Add your own opportunity</h2>
+    <p class="hint">Your entries are saved only in this browser on this device
+      (local storage). Nothing is uploaded, and no wallet is connected.
+      Leave a number blank if you do not know it yet — BountyBoard will flag it
+      for verification instead of guessing.</p>
+    <form id="add-form" novalidate>
+      <div class="form-grid">
+        <label class="field grow">
+          <span>Title *</span>
+          <input name="title" required maxlength="120" placeholder="Listing title">
+        </label>
+        <label class="field">
+          <span>Sponsor</span>
+          <input name="sponsor" maxlength="80" placeholder="Who is paying?">
+        </label>
+        <label class="field">
+          <span>Reward pool (USD)</span>
+          <input name="reward" type="number" min="0" step="any" inputmode="decimal" placeholder="1000">
+        </label>
+        <label class="field">
+          <span>Paid places</span>
+          <input name="paidPlaces" type="number" min="0" step="1" inputmode="numeric" placeholder="15">
+        </label>
+        <label class="field">
+          <span>Submissions so far</span>
+          <input name="submissions" type="number" min="0" step="1" inputmode="numeric" placeholder="28">
+        </label>
+        <label class="field">
+          <span>Deadline</span>
+          <input name="deadline" type="date">
+        </label>
+        <label class="field">
+          <span>Effort (1 = light, 5 = heavy)</span>
+          <select name="effort">
+            <option value="1">1 — light</option>
+            <option value="2">2</option>
+            <option value="3" selected>3 — medium</option>
+            <option value="4">4</option>
+            <option value="5">5 — heavy</option>
+          </select>
+        </label>
+        <label class="field grow">
+          <span>Listing URL (optional)</span>
+          <input name="url" type="url" placeholder="https://…">
+        </label>
+      </div>
+
+      <fieldset class="risks">
+        <legend>Risk flags that apply</legend>
+        <div id="risk-options" class="risk-options"></div>
+      </fieldset>
+
+      <label class="field">
+        <span>Notes</span>
+        <textarea name="notes" rows="3" maxlength="500"
+          placeholder="What must actually be delivered? Any hidden requirement?"></textarea>
+      </label>
+
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button type="submit" class="button primary">Add &amp; score it</button>
+        <button type="button" id="clear-custom" class="button ghost">
+          Remove my entries
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <footer class="footer">
+    <p>BountyBoard MVP, started 10 Dec 2026. Sample snapshot only — verify every
+      listing live. No accounts, no tracking, no network calls, no wallet.</p>
+  </footer>
+</main>
+
+<script src="scoring.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
