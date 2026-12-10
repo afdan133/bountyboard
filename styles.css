@@ -180,6 +180,20 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 .chip.hard { border-color: var(--bad); color: var(--bad); }
 .chip.sample { border-color: var(--line); color: var(--muted); }
 .chip.custom { border-color: var(--accent); color: var(--accent); }
+.chip.freshness-fresh { border-color: var(--accent); color: var(--accent); }
+.chip.freshness-aging { border-color: var(--warn); color: var(--warn); }
+.chip.freshness-stale, .chip.freshness-missing, .chip.freshness-future {
+  border-color: var(--bad); color: var(--bad);
+}
+
+.stale-warning {
+  border: 1px solid var(--bad);
+  border-radius: 12px;
+  padding: .65rem .85rem;
+  background: rgba(255, 107, 122, .08);
+  color: #ffb3bb;
+  font-weight: 650;
+}
 
 .breakdown { display: grid; gap: .45rem; margin: 1rem 0; }
 .bar-row {
@@ -255,10 +269,10 @@ a { color: var(--accent); }
 
 @media (min-width: 640px) {
   .summary-grid { grid-template-columns: repeat(4, 1fr); }
-  .controls { grid-template-columns: 2fr 1fr 1fr; }
+  .controls { grid-template-columns: 2fr 1fr 1fr 1fr; }
   .form-grid { grid-template-columns: repeat(2, 1fr); }
   .form-grid .grow { grid-column: span 2; }
-  .meta { grid-template-columns: repeat(4, 1fr); }
+  .meta { grid-template-columns: repeat(3, 1fr); }
   .risk-options { grid-template-columns: repeat(2, 1fr); }
   .panel, .card { padding: 1.25rem; }
 }

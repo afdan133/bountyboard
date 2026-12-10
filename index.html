@@ -49,11 +49,20 @@
         </select>
       </label>
       <label class="field">
+        <span>Data freshness</span>
+        <select id="freshness-filter">
+          <option value="ALL">All data</option>
+          <option value="fresh">Verified recently</option>
+          <option value="recheck">Needs re-check</option>
+        </select>
+      </label>
+      <label class="field">
         <span>Sort by</span>
         <select id="sort">
           <option value="score">Score (high first)</option>
           <option value="deadline">Deadline (soonest first)</option>
           <option value="reward">Reward (high first)</option>
+          <option value="verified">Last verified (oldest first)</option>
         </select>
       </label>
     </div>
@@ -110,8 +119,12 @@
           </select>
         </label>
         <label class="field grow">
-          <span>Listing URL (optional)</span>
+          <span>Source URL (listing link)</span>
           <input name="url" type="url" placeholder="https://…">
+        </label>
+        <label class="field">
+          <span>Last verified against source</span>
+          <input name="lastVerified" type="date">
         </label>
       </div>
 
@@ -134,6 +147,20 @@
         </button>
       </div>
     </form>
+  </section>
+
+  <section aria-labelledby="backup-heading" class="panel">
+    <h2 id="backup-heading">Back up your entries</h2>
+    <p class="hint">Export your own entries as a JSON file you can keep on your
+      phone, then import it in another browser. Import merges into your current
+      entries and skips anything that does not look like a valid opportunity.
+      Sample listings are never exported. Nothing is uploaded anywhere.</p>
+    <div class="form-actions">
+      <button type="button" id="export-backup" class="button">Export my entries (JSON)</button>
+      <label class="button" for="import-backup">Import backup…</label>
+      <input id="import-backup" type="file" accept="application/json,.json" hidden>
+    </div>
+    <p id="backup-status" class="hint" role="status" aria-live="polite"></p>
   </section>
 
   <footer class="footer">

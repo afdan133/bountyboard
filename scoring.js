@@ -71,6 +71,49 @@
     return 15;
   }
 
+  /*
+   * How trustworthy are the numbers on a card? Based only on the date the
+   * builder last checked the source listing: fresh <= 3 days, aging 4-7,
+   * stale > 7, missing/invalid date = never verified. This never changes
+   * the score; it tells the builder when to re-check before trusting it.
+   */
+  var FRESH_DAYS = 3;
+  var STALE_DAYS = 7;
+
+  function verificationStatus(opp, todayISO) {
+    opp = opp || {};
+    var verified = typeof opp.lastVerified === 'string' ? opp.lastVerified : null;
+    var age = verified ? daysUntil(todayISO, verified) : null;
+    if (!verified || age === null) {
+      return {
+        state: 'missing', ageDays: null, needsRecheck: true,
+        label: 'Not verified — check the source listing'
+      };
+    }
+    if (age < 0) {
+      return {
+        state: 'future', ageDays: age, needsRecheck: true,
+        label: 'Verified date is in the future (' + verified + ') — fix it'
+      };
+    }
+    if (age <= FRESH_DAYS) {
+      return {
+        state: 'fresh', ageDays: age, needsRecheck: false,
+        label: 'Verified ' + verified + (age === 0 ? ' (today)' : ' (' + age + 'd ago)')
+      };
+    }
+    if (age <= STALE_DAYS) {
+      return {
+        state: 'aging', ageDays: age, needsRecheck: false,
+        label: 'Verified ' + verified + ' (' + age + 'd ago) — re-check soon'
+      };
+    }
+    return {
+      state: 'stale', ageDays: age, needsRecheck: true,
+      label: 'Stale: last verified ' + verified + ' (' + age + 'd ago) — re-check the source'
+    };
+  }
+
   function urgencyLabel(daysLeft) {
     if (daysLeft === null) return 'Deadline unknown — verify';
     if (daysLeft < 0) return 'Expired ' + Math.abs(daysLeft) + 'd ago';
@@ -133,14 +176,15 @@
       urgency: urgencyLabel(daysLeft),
       submissionsPerPlace: submissionsPerPlace,
       hardNoGoReasons: hardNoGoReasons,
-      expired: expired
+      expired: expired,
+      verification: verificationStatus(opp, todayISO)
     };
   }
 
   /* Plain-language go / no-go checklist for one opportunity. */
-  function buildChecklist(opp, result) {
+  function buildChecklist(opp, result, todayISO) {
     opp = opp || {};
-    result = result || scoreOpportunity(opp, null);
+    result = result || scoreOpportunity(opp, todayISO || null);
     var risks = Array.isArray(opp.risks) ? opp.risks : [];
     var items = [];
 
@@ -204,6 +248,16 @@
       status: effort >= 4 ? 'warn' : 'pass'
     });
 
+    var verification = result.verification || verificationStatus(opp, todayISO || null);
+    items.push({
+      label: verification.label,
+      status: verification.state === 'fresh' ? 'pass'
+        : (verification.state === 'aging' ? 'warn' : 'fail')
+    });
+    if (!opp.url) {
+      items.push({ label: 'No source URL recorded — add the listing link so numbers can be re-checked', status: 'warn' });
+    }
+
     items.push({
       label: 'Verdict: ' + result.verdict + ' (' + result.score + '/100). ' +
         'A score is a filter, not a promise of payment.',
@@ -213,12 +267,119 @@
     return items;
   }
 
+  /*
+   * Backup export/import for the builder's own entries. Pure validation so
+   * a malformed or hostile file cannot inject markup, javascript: URLs,
+   * unknown risk flags, or absurd numbers into the board.
+   */
+  var BACKUP_FORMAT = 'bountyboard-backup';
+  var BACKUP_VERSION = 1;
+  var MAX_IMPORT_ENTRIES = 200;
+
+  function cleanText(value, maxLength) {
+    return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+  }
+
+  function cleanNumber(value) {
+    return isNumber(value) && value >= 0 && value <= 1e9 ? value : null;
+  }
+
+  function cleanDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    return isFinite(Date.parse(value + 'T00:00:00Z')) ? value : null;
+  }
+
+  function cleanUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    try {
+      var parsed = new URL(value.trim());
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch (error) { /* fall through */ }
+    return '';
+  }
+
+  /* Returns a safe opportunity object, or null if it has no usable title. */
+  function normalizeOpportunity(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var title = cleanText(raw.title, 120);
+    if (!title) return null;
+    var risks = Array.isArray(raw.risks)
+      ? raw.risks.filter(function (key) { return !!RISK_FLAGS[key]; })
+      : [];
+    return {
+      id: cleanText(raw.id, 80) || null,
+      title: title,
+      sponsor: cleanText(raw.sponsor, 80),
+      reward: cleanNumber(raw.reward),
+      rewardLabel: cleanText(raw.rewardLabel, 40) || null,
+      paidPlaces: cleanNumber(raw.paidPlaces),
+      submissions: cleanNumber(raw.submissions),
+      deadline: cleanDate(raw.deadline),
+      effort: isNumber(raw.effort) ? clamp(Math.round(raw.effort), 1, 5) : 3,
+      risks: risks,
+      url: cleanUrl(raw.url),
+      lastVerified: cleanDate(raw.lastVerified),
+      notes: cleanText(raw.notes, 500)
+    };
+  }
+
+  function serializeBackup(entries, exportedAtISO) {
+    var clean = (Array.isArray(entries) ? entries : [])
+      .map(normalizeOpportunity)
+      .filter(Boolean);
+    return JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      exportedAt: exportedAtISO || null,
+      entries: clean
+    }, null, 2);
+  }
+
+  /*
+   * Parse a backup file. Accepts the wrapped format above or a bare array.
+   * Returns { entries, skipped } or throws with a plain-language message.
+   */
+  function parseBackup(text) {
+    var parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      throw new Error('That file is not valid JSON.');
+    }
+    var list = null;
+    if (Array.isArray(parsed)) {
+      list = parsed;
+    } else if (parsed && parsed.format === BACKUP_FORMAT && Array.isArray(parsed.entries)) {
+      if (parsed.version > BACKUP_VERSION) {
+        throw new Error('That backup was made by a newer BountyBoard version.');
+      }
+      list = parsed.entries;
+    }
+    if (!list) throw new Error('That JSON is not a BountyBoard backup.');
+    if (list.length > MAX_IMPORT_ENTRIES) {
+      throw new Error('Backup has more than ' + MAX_IMPORT_ENTRIES + ' entries; refusing to import.');
+    }
+    var entries = [];
+    var skipped = 0;
+    list.forEach(function (raw) {
+      var clean = normalizeOpportunity(raw);
+      if (clean) entries.push(clean); else skipped += 1;
+    });
+    return { entries: entries, skipped: skipped };
+  }
+
   var api = {
     RISK_FLAGS: RISK_FLAGS,
+    FRESH_DAYS: FRESH_DAYS,
+    STALE_DAYS: STALE_DAYS,
     daysUntil: daysUntil,
     urgencyLabel: urgencyLabel,
+    verificationStatus: verificationStatus,
     scoreOpportunity: scoreOpportunity,
-    buildChecklist: buildChecklist
+    buildChecklist: buildChecklist,
+    normalizeOpportunity: normalizeOpportunity,
+    serializeBackup: serializeBackup,
+    parseBackup: parseBackup
   };
 
   if (typeof module !== 'undefined' && module.exports) {

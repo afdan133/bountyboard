@@ -25,6 +25,7 @@
       notes: 'Sample snapshot 10 Dec 2026. One strong video up to 2 minutes can win; ' +
         'participation via a Winter Challenge session or project registration is required. ' +
         'Views and likes do not affect scoring.',
+      lastVerified: '2026-12-10',
       sample: true
     },
     {
@@ -41,6 +42,7 @@
       url: 'https://superteam.fun/earn/listing/write-the-best-x-thread-or-article-about-corium',
       notes: 'Sample snapshot 10 Dec 2026. Listing states AI-generated content will be ' +
         'disqualified and judging includes organic reach.',
+      lastVerified: '2026-12-10',
       sample: true
     },
     {
@@ -57,6 +59,7 @@
       url: 'https://superteam.fun/earn/listing/create-an-engaging-x-thread-introducing-anna-ai-messenger-1',
       notes: 'Sample snapshot 10 Dec 2026. Reach and engagement are judging factors, ' +
         'and the field is already crowded.',
+      lastVerified: '2026-12-10',
       sample: true
     },
     {
@@ -73,6 +76,7 @@
       url: 'https://superteam.fun/earn/listing/the-raenest-global-bounty-writing-video-and-animation',
       notes: 'Sample snapshot 10 Dec 2026. Referral sign-ups were reported as half the ' +
         'score; paid places and exact deadline must be verified on the live listing.',
+      lastVerified: '2026-12-10',
       sample: true
     },
     {
@@ -89,6 +93,7 @@
       url: 'https://superteam.fun/earn/listing/build-an-autonomous-capital-agent-on-solana-and-compete-for-dollar500-in-rewards',
       notes: 'Sample snapshot 10 Dec 2026. Requires funding an agent wallet and paid ' +
         'API calls; scoring involves trading volume.',
+      lastVerified: '2026-12-10',
       sample: true
     },
     {
@@ -105,6 +110,7 @@
       url: 'https://superteam.fun/earn/listing/superteam-uk-internships-with-startups',
       notes: 'Sample snapshot 10 Dec 2026. Only for UK-based university students or ' +
         'recent graduates, so it is a hard no-go for a builder outside that eligibility.',
+      lastVerified: '2026-12-10',
       sample: true
     }
   ];
@@ -142,9 +148,10 @@
       if (!raw) return [];
       var parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
-      return parsed.filter(function (item) {
-        return item && typeof item.title === 'string' && item.title.trim();
-      }).map(function (item) {
+      return parsed.map(function (item) {
+        return scoring.normalizeOpportunity(item);
+      }).filter(Boolean).map(function (item, index) {
+        if (!item.id) item.id = 'custom-restored-' + index;
         item.sample = false;
         item.custom = true;
         return item;
@@ -169,6 +176,7 @@
   var emptyEl = document.getElementById('empty-state');
   var searchEl = document.getElementById('search');
   var verdictEl = document.getElementById('verdict-filter');
+  var freshnessEl = document.getElementById('freshness-filter');
   var sortEl = document.getElementById('sort');
 
   function allOpportunities() {
@@ -205,6 +213,9 @@
 
     if (opp.sample) chips.push('<li class="chip sample">Sample · 10 Dec 2026</li>');
     if (opp.custom) chips.push('<li class="chip custom">Your entry · saved on this device</li>');
+    var verification = result.verification;
+    chips.push('<li class="chip freshness-' + escapeHtml(verification.state) + '">' +
+      escapeHtml(verification.label) + '</li>');
     (opp.risks || []).forEach(function (key) {
       var flag = scoring.RISK_FLAGS[key];
       if (!flag) return;
@@ -215,7 +226,7 @@
       chips.push('<li class="chip sample">No risk flags recorded</li>');
     }
 
-    var checklist = scoring.buildChecklist(opp, result).map(function (item) {
+    var checklist = scoring.buildChecklist(opp, result, todayISO()).map(function (item) {
       var marker = item.status === 'pass' ? '✓' : (item.status === 'warn' ? '!' : '✕');
       return '<li class="' + escapeHtml(item.status) + '">' + marker + ' ' +
         escapeHtml(item.label) + '</li>';
@@ -246,7 +257,18 @@
         '<div><dt>Deadline</dt><dd>' + escapeHtml(opp.deadline || 'Unknown — verify') +
           '<br><span class="' + urgencyClass + '">' + escapeHtml(result.urgency) +
           '</span></dd></div>' +
+        '<div><dt>Last verified</dt><dd>' +
+          escapeHtml(opp.lastVerified || 'Never — verify') + '</dd></div>' +
+        '<div><dt>Source</dt><dd>' + (url
+          ? '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' +
+            escapeHtml(new URL(url).hostname) + '</a>'
+          : 'No source URL recorded') + '</dd></div>' +
       '</dl>' +
+
+      (verification.needsRecheck
+        ? '<p class="stale-warning" role="note">⚠ ' + escapeHtml(verification.label) +
+          '. Numbers on this card may have moved.</p>'
+        : '') +
 
       (opp.notes ? '<p class="notes">' + escapeHtml(opp.notes) + '</p>' : '') +
 
@@ -265,6 +287,8 @@
       '<div class="card-actions">' +
         (url ? '<a class="button" href="' + escapeHtml(url) +
           '" target="_blank" rel="noopener noreferrer">Open listing</a>' : '') +
+        (opp.custom ? '<button type="button" class="button" data-verified="' +
+          escapeHtml(opp.id) + '">I re-checked the source today</button>' : '') +
         (opp.custom ? '<button type="button" class="button danger" data-delete="' +
           escapeHtml(opp.id) + '">Delete my entry</button>' : '') +
       '</div>' +
@@ -275,11 +299,15 @@
     var go = scored.filter(function (e) { return e.result.verdict === 'GO'; }).length;
     var maybe = scored.filter(function (e) { return e.result.verdict === 'MAYBE'; }).length;
     var noGo = scored.filter(function (e) { return e.result.verdict === 'NO-GO'; }).length;
+    var recheck = scored.filter(function (e) {
+      return e.result.verification.needsRecheck;
+    }).length;
     summaryEl.innerHTML =
       '<div class="stat"><strong>' + scored.length + '</strong><span>opportunities tracked</span></div>' +
       '<div class="stat"><strong>' + go + '</strong><span>GO</span></div>' +
       '<div class="stat"><strong>' + maybe + '</strong><span>MAYBE — verify first</span></div>' +
-      '<div class="stat"><strong>' + noGo + '</strong><span>NO-GO</span></div>';
+      '<div class="stat"><strong>' + noGo + '</strong><span>NO-GO</span></div>' +
+      '<div class="stat"><strong>' + recheck + '</strong><span>need re-check (stale/unverified)</span></div>';
   }
 
   function render() {
@@ -292,6 +320,8 @@
       var haystack = (entry.opp.title + ' ' + (entry.opp.sponsor || '')).toLowerCase();
       if (query && haystack.indexOf(query) === -1) return false;
       if (verdict !== 'ALL' && entry.result.verdict !== verdict) return false;
+      if (freshnessEl.value === 'fresh' && entry.result.verification.needsRecheck) return false;
+      if (freshnessEl.value === 'recheck' && !entry.result.verification.needsRecheck) return false;
       return true;
     });
 
@@ -303,6 +333,11 @@
       }
       if (sortEl.value === 'reward') {
         return (b.opp.reward || -1) - (a.opp.reward || -1);
+      }
+      if (sortEl.value === 'verified') {
+        var av = a.opp.lastVerified || '0000-01-01';
+        var bv = b.opp.lastVerified || '0000-01-01';
+        return av < bv ? -1 : (av > bv ? 1 : b.result.score - a.result.score);
       }
       return b.result.score - a.result.score;
     });
@@ -342,7 +377,13 @@
       }
       var url = String(data.get('url') || '').trim();
       if (url && !safeUrl(url)) {
-        errorEl.textContent = 'That listing URL does not look like a valid http(s) link.';
+        errorEl.textContent = 'That source URL does not look like a valid http(s) link.';
+        errorEl.hidden = false;
+        return;
+      }
+      var lastVerified = String(data.get('lastVerified') || '') || null;
+      if (lastVerified && lastVerified > todayISO()) {
+        errorEl.textContent = 'Last-verified date cannot be in the future.';
         errorEl.hidden = false;
         return;
       }
@@ -360,12 +401,14 @@
         effort: Number(data.get('effort')) || 3,
         risks: data.getAll('risks').map(String),
         url: url,
+        lastVerified: lastVerified,
         notes: String(data.get('notes') || '').trim(),
         custom: true,
         sample: false
       });
       saveCustom(custom);
       form.reset();
+      setVerifiedDefault(form);
       searchEl.value = '';
       verdictEl.value = 'ALL';
       sortEl.value = 'score';
@@ -381,6 +424,17 @@
     });
 
     boardEl.addEventListener('click', function (event) {
+      var verifiedButton = event.target.closest('[data-verified]');
+      if (verifiedButton) {
+        custom.forEach(function (item) {
+          if (item.id === verifiedButton.dataset.verified) {
+            item.lastVerified = todayISO();
+          }
+        });
+        saveCustom(custom);
+        render();
+        return;
+      }
       var button = event.target.closest('[data-delete]');
       if (!button) return;
       custom = custom.filter(function (item) { return item.id !== button.dataset.delete; });
@@ -389,11 +443,81 @@
     });
   }
 
+  function setVerifiedDefault(form) {
+    var input = form.querySelector('[name="lastVerified"]');
+    if (input) input.value = todayISO();
+  }
+
+  function wireBackup() {
+    var statusEl = document.getElementById('backup-status');
+
+    document.getElementById('export-backup').addEventListener('click', function () {
+      if (custom.length === 0) {
+        statusEl.textContent = 'No entries of your own to export yet — add one above first.';
+        return;
+      }
+      var blob = new Blob(
+        [scoring.serializeBackup(custom, todayISO())],
+        { type: 'application/json' }
+      );
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'bountyboard-backup-' + todayISO() + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+      statusEl.textContent = 'Exported ' + custom.length + ' entr' +
+        (custom.length === 1 ? 'y' : 'ies') + ' as JSON.';
+    });
+
+    document.getElementById('import-backup').addEventListener('change', function (event) {
+      var file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      file.text().then(function (text) {
+        var parsed = scoring.parseBackup(text);
+        var seen = {};
+        custom.forEach(function (item) {
+          seen[item.id] = true;
+          seen[(item.title + '|' + (item.url || '')).toLowerCase()] = true;
+        });
+        var added = 0;
+        var duplicates = 0;
+        parsed.entries.forEach(function (entry) {
+          var key = (entry.title + '|' + (entry.url || '')).toLowerCase();
+          if ((entry.id && seen[entry.id]) || seen[key]) {
+            duplicates += 1;
+            return;
+          }
+          entry.id = entry.id || 'custom-import-' + Date.now().toString(36) + '-' +
+            Math.random().toString(36).slice(2, 8);
+          entry.sample = false;
+          entry.custom = true;
+          custom.push(entry);
+          seen[entry.id] = true;
+          seen[key] = true;
+          added += 1;
+        });
+        saveCustom(custom);
+        render();
+        statusEl.textContent = 'Import done: ' + added + ' added, ' +
+          duplicates + ' duplicate(s) skipped, ' + parsed.skipped + ' invalid skipped.';
+      }).catch(function (error) {
+        statusEl.textContent = 'Import failed: ' +
+          (error && error.message ? error.message : 'could not read that file.');
+      });
+    });
+  }
+
   searchEl.addEventListener('input', render);
   verdictEl.addEventListener('change', render);
+  freshnessEl.addEventListener('change', render);
   sortEl.addEventListener('change', render);
 
   buildRiskOptions();
   wireForm();
+  wireBackup();
+  setVerifiedDefault(document.getElementById('add-form'));
   render();
 })();

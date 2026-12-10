@@ -25,7 +25,8 @@ effort goes to listings with a realistic chance of paying.
 ## What it does
 
 - **Opportunity board** — cards ranked by score, with search, verdict filter
-  (GO / MAYBE / NO-GO), and sorting by score, deadline, or reward.
+  (GO / MAYBE / NO-GO), data-freshness filter, and sorting by score, deadline,
+  reward, or last-verified date (oldest first, to surface what to re-check).
 - **Transparent scoring (0–100)** — reward 25, paid places 20, competition
   (submissions per paid place) 25, effort 15, deadline runway 15, minus
   risk-flag penalties. The breakdown is shown on every card; nothing is a
@@ -38,10 +39,22 @@ effort goes to listings with a realistic chance of paying.
   the device date.
 - **Go / no-go checklist** per opportunity, including “verify” items whenever a
   number is unknown instead of silently guessing.
+- **Source + last-verified tracking** — every opportunity carries its source
+  (listing) URL and the date its numbers were last checked against that
+  source. Data verified within 3 days is "fresh", 4–7 days is "aging", older
+  than 7 days (or never verified) shows a stale-data warning on the card, in
+  the checklist, and in the summary count. Freshness never changes the score;
+  it tells you when not to trust it yet. Your own entries have a
+  "I re-checked the source today" button.
 - **Add your own opportunity** — title, sponsor, reward, paid places,
-  submissions, deadline, effort, risk flags, listing URL, and notes. Entries
-  are scored immediately and saved in the browser's local storage on that
-  device only. They can be deleted individually or cleared in bulk.
+  submissions, deadline, effort, risk flags, source URL, last-verified date,
+  and notes. Entries are scored immediately and saved in the browser's local
+  storage on that device only. They can be deleted individually or cleared
+  in bulk.
+- **JSON backup export/import** — export your own entries to a JSON file and
+  import it in another browser. Import merges, skips duplicates and invalid
+  entries, and sanitizes URLs/risk flags/numbers. Sample listings are never
+  exported, and nothing is uploaded anywhere.
 - **Sample data** — the board ships with a clearly labelled snapshot dated
   **10 Dec 2026** (Build Station: Winter Challenge, Corium, Anna AI Messenger,
   Raenest, OOBE Protocol, Superteam UK Internships). It is demonstration data,
@@ -61,11 +74,24 @@ local storage. If local storage is unavailable in a particular browser or
 file-viewer, the board and scoring still work; custom entries just will not
 persist between visits.
 
+## What changed in race update #2 (11 Dec 2026)
+
+- Added source URL + last-verified date per opportunity (samples carry their
+  10 Dec 2026 snapshot date), with fresh/aging/stale/missing states and a
+  stale-data warning when verification is old or absent.
+- Added a data-freshness filter, last-verified sorting, a "need re-check"
+  summary count, and a one-tap "I re-checked the source today" action.
+- Added JSON export/import backup for custom entries, with validation and
+  sanitization covered by unit tests (12 scoring checks pass).
+- No live data was added and no users/traction are claimed; verification is
+  still a manual date the builder records after checking the source.
+
 ## Honest current limitations
 
 - **Sample data goes stale.** Submission counts, deadlines, and rewards change
   daily. The snapshot is dated 10 Dec 2026 and must be re-checked against the
-  live listing before acting.
+  live listing before acting. The stale warning helps, but the last-verified
+  date is self-reported — the app cannot confirm you actually re-checked.
 - **The score is a heuristic, not a prediction.** Weights are a first,
   opinionated model. A high score cannot guarantee selection or payment, and a
   low score does not prove a listing is worthless for someone with different
@@ -89,11 +115,9 @@ persist between visits.
    score disagreed with the outcome; tune weights from that evidence.
 2. Add an “actual result” field (submitted / placed / paid / skipped) so the
    model can be reviewed against reality instead of vibes.
-3. Add import/export of custom entries (JSON) so a phone-only builder does not
-   lose their board when switching browsers.
-4. Explore a read-only listing import only if a stable, permitted public data
+3. Explore a read-only listing import only if a stable, permitted public data
    source exists — no scraping behind logins, no fabricated live numbers.
-5. Add deadline reminders that work without an account, if they can be done
+4. Add deadline reminders that work without an account, if they can be done
    honestly on-device.
 
 ## Files
